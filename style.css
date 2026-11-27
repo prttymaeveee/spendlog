@@ -209,3 +209,8 @@ td.num {
   color: #968c80;
   padding: 1rem 0.4rem;
 }
+
+table td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
