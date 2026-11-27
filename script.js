@@ -25,6 +25,18 @@ function escapeHtml(str) {
         .replaceAll('"', '&quot;')
 }
 
+function setTodayDate() {
+    const dateInput = document.getElementById('date')
+    if (!dateInput) return
+
+    const now = new Date()
+    const year = now.getFullYear()
+    const month = String(now.getMonth() + 1).padStart(2, '0')
+    const day = String(now.getDate()).padStart(2, '0')
+
+    dateInput.value = `${year}-${month}-${day}`
+}
+
 window.addExpense = async function () {
     const date = document.getElementById('date').value
     const description = document.getElementById('description').value.trim()
@@ -56,6 +68,7 @@ window.addExpense = async function () {
 
     document.getElementById('description').value = ''
     document.getElementById('amount').value = ''
+    setTodayDate()
     await loadExpenses()
 }
 
@@ -184,4 +197,5 @@ async function loadExpenses() {
     window.renderReportsAndTable()
 }
 
+setTodayDate()
 loadExpenses()
