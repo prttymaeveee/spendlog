@@ -3,129 +3,231 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
   <title>SpendLog — Personal Expense Tracker</title>
+
   <link rel="stylesheet" href="style.css" />
+
+  <!-- Chart.js for reports -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
+
 <body>
   <main class="container">
+
+    <!-- Header -->
     <header class="page-header">
-      <h1>SpendLog</h1>
-      <p>Personal Expense Tracker with Reports</p>
+      <div>
+        <p class="eyebrow">PERSONAL FINANCE</p>
+        <h1>SpendLog</h1>
+        <p>Personal Expense Tracker with Reports</p>
+      </div>
     </header>
 
     <!-- Record Expense Form -->
     <section class="card">
       <h2>Record Expense</h2>
-      <form onsubmit="event.preventDefault(); addExpense();" class="form-grid">
+
+      <form id="expenseForm" class="form-grid">
+
+        <!-- Date -->
         <div class="field">
           <label for="date">Date</label>
-          <input type="date" id="date" required />
+          <input
+            type="date"
+            id="date"
+            required
+          />
         </div>
 
-        <div class="field">
+        <!-- Description: Textarea -->
+        <div class="field description-field">
           <label for="description">Description</label>
-          <input type="text" id="description" placeholder="e.g., Lunch / Breakfast" required />
+
+          <textarea
+            id="description"
+            rows="3"
+            maxlength="300"
+            placeholder="Describe your expense..."
+            required
+          ></textarea>
         </div>
 
+        <!-- Category: Dropdown -->
         <div class="field">
           <label for="category">Category</label>
-          <input type="text" id="category" list="category-list" placeholder="e.g., Food & Dining" required />
-          <datalist id="category-list">
-            <option value="Food & Dining"></option>
-            <option value="Transportation"></option>
-            <option value="Utilities"></option>
-            <option value="Entertainment"></option>
-            <option value="Education"></option>
-            <option value="Healthcare"></option>
-            <option value="Travel"></option>
-          </datalist>
+
+          <select id="category" required>
+            <option value="" disabled selected>
+              Select a category
+            </option>
+
+            <option>Food &amp; Dining</option>
+            <option>Transportation</option>
+            <option>Utilities</option>
+            <option>Entertainment</option>
+            <option>Education</option>
+            <option>Healthcare</option>
+            <option>Travel</option>
+            <option>Financial</option>
+            <option>Other</option>
+          </select>
         </div>
 
+        <!-- Amount: Non-negative whole number -->
         <div class="field">
           <label for="amount">Amount (PHP)</label>
+
           <div class="amount-row">
-            <input type="number" id="amount" step="0.01" min="0.01" placeholder="0.00" required />
-            <button type="submit">Add</button>
+            <input
+              type="number"
+              id="amount"
+              min="0"
+              step="1"
+              inputmode="numeric"
+              placeholder="0"
+              required
+            />
+
+            <button type="submit" id="addButton">
+              Add
+            </button>
           </div>
+
+          <small>Whole numbers only; zero or greater.</small>
         </div>
+
       </form>
+
+      <p
+        id="formMessage"
+        class="message"
+        role="status"
+        aria-live="polite"
+      ></p>
     </section>
 
-    <!-- Date-Range Filter -->
+    <!-- Date Range Filter -->
     <section class="card filter-bar">
+
       <div class="filter-inputs">
+
         <div class="field">
-          <label for="startDate">Start Date (Inclusive)</label>
-          <input type="date" id="startDate" onchange="renderReportsAndTable()" />
+          <label for="startDate">Start Date</label>
+          <input type="date" id="startDate" />
         </div>
 
         <div class="field">
-          <label for="endDate">End Date (Inclusive)</label>
-          <input type="date" id="endDate" onchange="renderReportsAndTable()" />
+          <label for="endDate">End Date</label>
+          <input type="date" id="endDate" />
         </div>
 
-        <button type="button" class="secondary-btn" onclick="resetDateFilter()">Reset</button>
+        <button
+          type="button"
+          class="secondary-btn"
+          id="resetDateFilter"
+        >
+          Reset dates
+        </button>
+
       </div>
 
+      <!-- Filtered Total -->
       <div class="summary-total">
         <span>Filtered Total</span>
-        <strong id="filteredTotal">₱0.00</strong>
+        <strong id="filteredTotal">₱0</strong>
       </div>
+
     </section>
 
-    <!-- Three Reports -->
+    <!-- Expense Reports -->
     <section class="reports-grid">
-      <div class="card">
-        <h3>Category Report</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th class="num">Total</th>
-            </tr>
-          </thead>
-          <tbody id="categoryReportBody">
-            <tr><td colspan="2" class="empty">No data</td></tr>
-          </tbody>
-        </table>
-      </div>
 
-      <div class="card">
-        <h3>Daily Report</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th class="num">Total</th>
-            </tr>
-          </thead>
-          <tbody id="dailyReportBody">
-            <tr><td colspan="2" class="empty">No data</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <!-- Daily Report: Bar Chart -->
+      <article class="card report-card">
 
-      <div class="card">
-        <h3>Monthly Report</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Month</th>
-              <th class="num">Total</th>
-            </tr>
-          </thead>
-          <tbody id="monthlyReportBody">
-            <tr><td colspan="2" class="empty">No data</td></tr>
-          </tbody>
-        </table>
-      </div>
+        <div class="report-heading">
+          <h3>Daily Report</h3>
+          <span class="chart-type">BAR CHART</span>
+        </div>
+
+        <div class="chart-wrap">
+          <canvas
+            id="dailyChart"
+            aria-label="Daily expense bar chart"
+          ></canvas>
+        </div>
+
+      </article>
+
+      <!-- Category Report: Pie Chart -->
+      <article class="card report-card">
+
+        <div class="report-heading">
+          <h3>Category Report</h3>
+          <span class="chart-type">PIE CHART</span>
+        </div>
+
+        <div class="chart-wrap">
+          <canvas
+            id="categoryChart"
+            aria-label="Expense totals by category pie chart"
+          ></canvas>
+        </div>
+
+      </article>
+
+      <!-- Monthly Report: Line Chart -->
+      <article class="card report-card">
+
+        <div class="report-heading">
+          <h3>Monthly Report</h3>
+          <span class="chart-type">LINE CHART</span>
+        </div>
+
+        <div class="chart-wrap">
+          <canvas
+            id="monthlyChart"
+            aria-label="Monthly expense line chart"
+          ></canvas>
+        </div>
+
+      </article>
+
     </section>
 
     <!-- Recorded Expenses Table -->
     <section class="card">
-      <h2>Recorded Expenses</h2>
+
+      <div class="table-heading">
+
+        <div>
+          <h2>Recorded Expenses</h2>
+
+          <p class="subtext">
+            Browse your expenses by period.
+            Use the date filters above for a custom range.
+          </p>
+        </div>
+
+        <!-- Period Filter -->
+        <div class="field period-field">
+          <label for="tablePeriod">Period</label>
+
+          <select id="tablePeriod">
+            <option value="all">All periods</option>
+            <option value="this-month">This month</option>
+            <option value="last-month">Last month</option>
+            <option value="custom">Custom date range</option>
+          </select>
+        </div>
+
+      </div>
+
+      <!-- Expenses Table -->
       <div class="table-wrap">
         <table>
+
           <thead>
             <tr>
               <th>Date</th>
@@ -134,14 +236,57 @@
               <th class="num">Amount</th>
             </tr>
           </thead>
+
           <tbody id="expenseTable">
-            <tr><td colspan="4" class="empty">Loading expenses...</td></tr>
+            <tr>
+              <td colspan="4" class="empty">
+                Loading expenses...
+              </td>
+            </tr>
           </tbody>
+
         </table>
       </div>
+
+      <!-- Pagination -->
+      <div class="pagination" aria-label="Expense table pagination">
+
+        <span id="pageInfo">
+          Page 1 of 1
+        </span>
+
+        <div class="pagination-actions">
+
+          <button
+            type="button"
+            class="secondary-btn"
+            id="prevPage"
+          >
+            Previous
+          </button>
+
+          <button
+            type="button"
+            class="secondary-btn"
+            id="nextPage"
+          >
+            Next
+          </button>
+
+        </div>
+      </div>
+
     </section>
+
+    <!-- Footer -->
+    <footer>
+      SpendLog · Track thoughtfully, spend wisely.
+    </footer>
+
   </main>
 
+  <!-- JavaScript -->
   <script type="module" src="script.js"></script>
+
 </body>
 </html>
