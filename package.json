@@ -1,17 +1,12 @@
 {
   "name": "spendlog",
-  "version": "1.0.0",
-  "description": "",
-  "main": "script.js",
+  "version": "1.1.0",
+  "description": "SpendLog personal expense tracker with charts, period filters, and pagination",
+  "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "npx serve ."
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2"
-  },
-  "devDependencies": {}
+  }
 }
