@@ -13,6 +13,20 @@ let dailyChartInstance = null
 let categoryChartInstance = null
 let monthlyChartInstance = null
 
+const ROWS_PER_PAGE = 10
+const PAGE_STORAGE_KEY = 'spendlog_current_page'
+
+function getSavedPage() {
+    const saved = Number(sessionStorage.getItem(PAGE_STORAGE_KEY))
+    return Number.isInteger(saved) && saved >= 1 ? saved : 1
+}
+
+function setSavedPage(page) {
+    sessionStorage.setItem(PAGE_STORAGE_KEY, String(page))
+}
+
+let currentPage = getSavedPage()
+
 const CHART_PALETTE = [
     '#9d84f8',
     '#67d4f2',
@@ -59,7 +73,6 @@ function renderReportCharts(dailyTotals, categoryTotals, monthlyTotals) {
 
     if (typeof Chart === 'undefined') return
 
-    // Chronological order for daily & monthly charts; highest-spend first for category pie
     const dailyEntries = [...dailyTotals.entries()].sort((a, b) => a[0].localeCompare(b[0]))
     const categoryEntries = [...categoryTotals.entries()].sort((a, b) => b[1] - a[1])
     const monthlyEntries = [...monthlyTotals.entries()].sort((a, b) => a[0].localeCompare(b[0]))
@@ -92,7 +105,6 @@ function renderReportCharts(dailyTotals, categoryTotals, monthlyTotals) {
         },
     }
 
-    // 1. Daily Report — Bar Chart
     if (dailyCanvas) {
         if (dailyChartInstance) dailyChartInstance.destroy()
         dailyChartInstance = new Chart(dailyCanvas, {
@@ -114,7 +126,6 @@ function renderReportCharts(dailyTotals, categoryTotals, monthlyTotals) {
         })
     }
 
-    // 2. Category Report — Pie Chart
     if (categoryCanvas) {
         if (categoryChartInstance) categoryChartInstance.destroy()
         categoryChartInstance = new Chart(categoryCanvas, {
@@ -154,7 +165,6 @@ function renderReportCharts(dailyTotals, categoryTotals, monthlyTotals) {
         })
     }
 
-    // 3. Monthly Report — Line Chart
     if (monthlyCanvas) {
         if (monthlyChartInstance) monthlyChartInstance.destroy()
         monthlyChartInstance = new Chart(monthlyCanvas, {
@@ -214,6 +224,8 @@ window.addExpense = async function () {
     document.getElementById('description').value = ''
     document.getElementById('amount').value = ''
     setTodayDate()
+    currentPage = 1
+    setSavedPage(1)
     await loadExpenses()
 }
 
@@ -228,22 +240,50 @@ window.renderReportsAndTable = function () {
         return true
     })
 
-    // 1. Main Expense Table
+    // Pagination calculation (max 10 rows per page)
+    const totalPages = Math.max(1, Math.ceil(filtered.length / ROWS_PER_PAGE))
+    if (currentPage > totalPages) {
+        currentPage = totalPages
+    }
+    if (currentPage < 1) {
+        currentPage = 1
+    }
+    setSavedPage(currentPage)
+
+    const startIndex = (currentPage - 1) * ROWS_PER_PAGE
+    const paginatedRows = filtered.slice(startIndex, startIndex + ROWS_PER_PAGE)
+
+    // 1. Main Expense Table (10 rows max per page)
     const expenseTableEl = document.getElementById('expenseTable')
     if (expenseTableEl) {
-        expenseTableEl.innerHTML = filtered.length
-            ? filtered.map((expense) => `
+        expenseTableEl.innerHTML = paginatedRows.length
+            ? paginatedRows.map((expense) => `
                 <tr>
                     <td>${escapeHtml(expense.date)}</td>
                     <td>${escapeHtml(expense.description)}</td>
                     <td>${escapeHtml(expense.category)}</td>
-                    <td>${formatPeso(expense.amount)}</td>
+                    <td class="num">${formatPeso(expense.amount)}</td>
                 </tr>
             `).join('')
-            : `<tr><td colspan="4">No expenses found.</td></tr>`
+            : `<tr><td colspan="4" class="empty">No expenses found.</td></tr>`
     }
 
-    // Aggregate Category, Daily, and Monthly totals from filtered expenses
+    // Update pagination text & buttons (#pageInfo, #prevPage, #nextPage)
+    const pageInfoEl = document.getElementById('pageInfo')
+    const prevBtn = document.getElementById('prevPage')
+    const nextBtn = document.getElementById('nextPage')
+
+    if (pageInfoEl) {
+        pageInfoEl.textContent = `Page ${currentPage} of ${totalPages}`
+    }
+    if (prevBtn) {
+        prevBtn.disabled = currentPage <= 1
+    }
+    if (nextBtn) {
+        nextBtn.disabled = currentPage >= totalPages
+    }
+
+    // Aggregate Category, Daily, and Monthly totals from ALL filtered expenses
     const categoryTotals = new Map()
     const dailyTotals = new Map()
     const monthlyTotals = new Map()
@@ -253,7 +293,7 @@ window.renderReportsAndTable = function () {
         const amt = Number(expense.amount) || 0
         const cat = String(expense.category || '').trim() || 'Other'
         const day = String(expense.date || '')
-        const month = day.slice(0, 7) // YYYY-MM
+        const month = day.slice(0, 7)
 
         grandTotal += amt
         categoryTotals.set(cat, (categoryTotals.get(cat) || 0) + amt)
@@ -310,11 +350,39 @@ window.renderReportsAndTable = function () {
     // 5. Render Bar, Pie, and Line Charts
     renderReportCharts(dailyTotals, categoryTotals, monthlyTotals)
 
-    // Optional filtered total display
+    // Filtered total display
     const filteredTotalEl = document.getElementById('filteredTotal')
     if (filteredTotalEl) {
         filteredTotalEl.textContent = formatPeso(grandTotal)
     }
+}
+
+function bindPaginationAndFilters() {
+    document.getElementById('prevPage')?.addEventListener('click', () => {
+        if (currentPage > 1) {
+            currentPage--
+            setSavedPage(currentPage)
+            window.renderReportsAndTable()
+        }
+    })
+
+    document.getElementById('nextPage')?.addEventListener('click', () => {
+        currentPage++
+        setSavedPage(currentPage)
+        window.renderReportsAndTable()
+    })
+
+    document.getElementById('startDate')?.addEventListener('change', () => {
+        currentPage = 1
+        setSavedPage(1)
+        window.renderReportsAndTable()
+    })
+
+    document.getElementById('endDate')?.addEventListener('change', () => {
+        currentPage = 1
+        setSavedPage(1)
+        window.renderReportsAndTable()
+    })
 }
 
 window.resetDateFilter = function () {
@@ -322,6 +390,8 @@ window.resetDateFilter = function () {
     const endEl = document.getElementById('endDate')
     if (startEl) startEl.value = ''
     if (endEl) endEl.value = ''
+    currentPage = 1
+    setSavedPage(1)
     window.renderReportsAndTable()
 }
 
@@ -347,5 +417,6 @@ async function loadExpenses() {
     window.renderReportsAndTable()
 }
 
+bindPaginationAndFilters()
 setTodayDate()
 loadExpenses()
