@@ -9,6 +9,21 @@ const supabase = createClient(
 )
 
 let allExpenses = []
+let dailyChartInstance = null
+let categoryChartInstance = null
+let monthlyChartInstance = null
+
+const CHART_PALETTE = [
+    '#9d84f8',
+    '#67d4f2',
+    '#f3a8e2',
+    '#b8a2ff',
+    '#7be0c3',
+    '#f7b98b',
+    '#8ab4f8',
+    '#e49bf0',
+    '#a3d9a5',
+]
 
 function formatPeso(value) {
     return new Intl.NumberFormat('en-PH', {
@@ -37,6 +52,136 @@ function setTodayDate() {
     dateInput.value = `${year}-${month}-${day}`
 }
 
+function renderReportCharts(dailyTotals, categoryTotals, monthlyTotals) {
+    const dailyCanvas = document.getElementById('dailyChart')
+    const categoryCanvas = document.getElementById('categoryChart')
+    const monthlyCanvas = document.getElementById('monthlyChart')
+
+    if (typeof Chart === 'undefined') return
+
+    // Chronological order for daily & monthly charts; highest-spend first for category pie
+    const dailyEntries = [...dailyTotals.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    const categoryEntries = [...categoryTotals.entries()].sort((a, b) => b[1] - a[1])
+    const monthlyEntries = [...monthlyTotals.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+
+    const sharedCartesianOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { display: false },
+            tooltip: {
+                callbacks: {
+                    label: (ctx) => ` ${formatPeso(ctx.parsed.y ?? 0)}`,
+                },
+            },
+        },
+        scales: {
+            x: {
+                grid: { display: false },
+                ticks: { color: '#686670', font: { size: 11 } },
+            },
+            y: {
+                beginAtZero: true,
+                grid: { color: '#f1edf7' },
+                ticks: {
+                    color: '#686670',
+                    font: { size: 11 },
+                    callback: (val) => formatPeso(val),
+                },
+            },
+        },
+    }
+
+    // 1. Daily Report — Bar Chart
+    if (dailyCanvas) {
+        if (dailyChartInstance) dailyChartInstance.destroy()
+        dailyChartInstance = new Chart(dailyCanvas, {
+            type: 'bar',
+            data: {
+                labels: dailyEntries.map(([day]) => day),
+                datasets: [
+                    {
+                        label: 'Daily Total',
+                        data: dailyEntries.map(([, total]) => total),
+                        backgroundColor: '#9d84f8',
+                        hoverBackgroundColor: '#8669f2',
+                        borderRadius: 8,
+                        maxBarThickness: 32,
+                    },
+                ],
+            },
+            options: sharedCartesianOptions,
+        })
+    }
+
+    // 2. Category Report — Pie Chart
+    if (categoryCanvas) {
+        if (categoryChartInstance) categoryChartInstance.destroy()
+        categoryChartInstance = new Chart(categoryCanvas, {
+            type: 'pie',
+            data: {
+                labels: categoryEntries.map(([cat]) => cat),
+                datasets: [
+                    {
+                        label: 'Category Total',
+                        data: categoryEntries.map(([, total]) => total),
+                        backgroundColor: CHART_PALETTE,
+                        borderColor: '#ffffff',
+                        borderWidth: 2,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            boxWidth: 12,
+                            padding: 12,
+                            color: '#141416',
+                            font: { size: 11 },
+                        },
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => ` ${ctx.label}: ${formatPeso(ctx.parsed)}`,
+                        },
+                    },
+                },
+            },
+        })
+    }
+
+    // 3. Monthly Report — Line Chart
+    if (monthlyCanvas) {
+        if (monthlyChartInstance) monthlyChartInstance.destroy()
+        monthlyChartInstance = new Chart(monthlyCanvas, {
+            type: 'line',
+            data: {
+                labels: monthlyEntries.map(([month]) => month),
+                datasets: [
+                    {
+                        label: 'Monthly Total',
+                        data: monthlyEntries.map(([, total]) => total),
+                        borderColor: '#67d4f2',
+                        backgroundColor: 'rgba(103, 212, 242, 0.22)',
+                        pointBackgroundColor: '#9d84f8',
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 2,
+                        pointRadius: 4,
+                        borderWidth: 3,
+                        tension: 0.35,
+                        fill: true,
+                    },
+                ],
+            },
+            options: sharedCartesianOptions,
+        })
+    }
+}
+
 window.addExpense = async function () {
     const date = document.getElementById('date').value
     const description = document.getElementById('description').value.trim()
@@ -56,8 +201,8 @@ window.addExpense = async function () {
                 date,
                 description,
                 category,
-                amount
-            }
+                amount,
+            },
         ])
 
     if (error) {
@@ -106,19 +251,21 @@ window.renderReportsAndTable = function () {
 
     for (const expense of filtered) {
         const amt = Number(expense.amount) || 0
-        const cat = String(expense.category || '').trim()
+        const cat = String(expense.category || '').trim() || 'Other'
         const day = String(expense.date || '')
         const month = day.slice(0, 7) // YYYY-MM
 
         grandTotal += amt
         categoryTotals.set(cat, (categoryTotals.get(cat) || 0) + amt)
-        dailyTotals.set(day, (dailyTotals.get(day) || 0) + amt)
+        if (day) {
+            dailyTotals.set(day, (dailyTotals.get(day) || 0) + amt)
+        }
         if (month) {
             monthlyTotals.set(month, (monthlyTotals.get(month) || 0) + amt)
         }
     }
 
-    // 2. Category Report
+    // 2. Category Report Table (if present)
     const categoryBody = document.getElementById('categoryReportBody')
     if (categoryBody) {
         const rows = [...categoryTotals.entries()].sort((a, b) => b[1] - a[1])
@@ -132,7 +279,7 @@ window.renderReportsAndTable = function () {
             : `<tr><td colspan="2">No data</td></tr>`
     }
 
-    // 3. Daily Report
+    // 3. Daily Report Table (if present)
     const dailyBody = document.getElementById('dailyReportBody')
     if (dailyBody) {
         const rows = [...dailyTotals.entries()].sort((a, b) => b[0].localeCompare(a[0]))
@@ -146,7 +293,7 @@ window.renderReportsAndTable = function () {
             : `<tr><td colspan="2">No data</td></tr>`
     }
 
-    // 4. Monthly Report
+    // 4. Monthly Report Table (if present)
     const monthlyBody = document.getElementById('monthlyReportBody')
     if (monthlyBody) {
         const rows = [...monthlyTotals.entries()].sort((a, b) => b[0].localeCompare(a[0]))
@@ -159,6 +306,9 @@ window.renderReportsAndTable = function () {
             `).join('')
             : `<tr><td colspan="2">No data</td></tr>`
     }
+
+    // 5. Render Bar, Pie, and Line Charts
+    renderReportCharts(dailyTotals, categoryTotals, monthlyTotals)
 
     // Optional filtered total display
     const filteredTotalEl = document.getElementById('filteredTotal')
